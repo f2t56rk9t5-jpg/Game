@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>صيّاد النور أونلاين</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#140a2e;color:#fff;font:18px system-ui,sans-serif;text-align:center;user-select:none;-webkit-user-select:none}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#hud{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) 8px calc(20px + env(safe-area-inset-bottom,0px));text-shadow:0 1px 4px #000;font-weight:700}
+#aim{position:fixed;top:50%;left:50%;width:48px;height:48px;margin:-27px;border:3px solid #fff;border-radius:50%}
+button,input{font:inherit;font-weight:700;border-radius:14px;border:2px solid #7c4dff;padding:12px;background:#2b1b5e;color:#fff;width:240px;box-sizing:border-box;text-align:center}
+#fire{width:100px;height:100px;border-radius:50%;background:#ff4f7b;border-color:#fff;touch-action:manipulation}
+#menu{position:fixed;inset:0;background:#140a2e;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center}
+[hidden]{display:none!important}
+</style></head><body>
+<video id="v" playsinline muted></video>
+<div id="hud" hidden><div><div id="info"></div><div id="stat"></div></div><button id="fire">أطلق</button></div>
+<div id="aim" hidden></div>
+<div id="menu"><h1>صيّاد النور</h1>
+<button id="host">سو غرفة</button>
+<input id="code" maxlength="4" placeholder="كود الغرفة" autocapitalize="characters" dir="ltr">
+<button id="join">ادخل الغرفة</button><div id="msg">العبوا بمكان خاص وآمن، وانتبهوا لخطواتكم</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const C=[['أحمر','#ff2b2b',0],['أخضر','#22d34b',125],['أزرق','#2b6bff',220],['وردي','#ff3fd0',312]];
+let peer,conns=[],isHost=false,me=-1,code='',hp=100,score=0,cool=0,down=false,ac;
+const say=t=>$('msg').textContent=t;
+function beep(f,d){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function show(){$('stat').textContent='❤️ '+hp+'   🎯 '+score;$('info').textContent='الكود '+code+' | البس '+C[me][0]+(isHost?' | معك '+conns.length:'');$('aim').style.borderColor=C[me][1]}
+async function camera(){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
+try{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});await $('v').play();return true}
+catch(e){say('ما قدرت أفتح الكاميرا. افتح الرابط من Safari أو Chrome واسمح لها');return false}}
+function begin(){$('menu').hidden=true;$('hud').hidden=false;$('aim').hidden=false;show()}
+function send(m){if(isHost)conns.forEach(c=>c.send(m));else if(conns[0])conns[0].send(m)}
+function handle(m){
+if(m.type=='hit'&&m.target==me&&!down){hp-=20;beep(150,.2);navigator.vibrate&&navigator.vibrate(150);$('hud').style.background='#f006';
+if(hp<=0){down=true;send({type:'down',by:m.from});handle({type:'down',by:m.from});$('fire').disabled=true;$('fire').textContent='طحت';
+setTimeout(()=>{down=false;hp=100;$('fire').disabled=false;$('fire').textContent='أطلق';show()},5000)}}
+if(m.type=='down'&&m.by==me&&hp>0){score++;beep(900,.3)}
+show()}
+$('host').onclick=async()=>{if(!await camera())return;say('جاري إنشاء الغرفة…');
+code=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random()*23|0]).join('');isHost=true;me=0;
+peer=new Peer('saydalnoor-'+code);peer.on('open',begin);peer.on('error',()=>say('تعذر الاتصال، حدّث الصفحة وجرب مرة ثانية'));
+peer.on('connection',c=>{c.on('open',()=>{const free=[1,2,3].find(i=>!conns.some(k=>k.color==i));
+if(!free){c.send({type:'full'});return}c.color=free;conns.push(c);c.send({type:'welcome',color:free});show()});
+c.on('data',m=>{conns.forEach(k=>{if(k!==c)k.send(m)});handle(m)});
+c.on('close',()=>{conns=conns.filter(k=>k!==c);show()})})};
+$('join').onclick=async()=>{code=$('code').value.trim().toUpperCase();if(code.length!=4)return say('اكتب الكود (4 حروف)');
+if(!await camera())return;say('جاري الدخول…');peer=new Peer();
+peer.on('error',()=>say('ما لقيت الغرفة، تأكد من الكود'));
+peer.on('open',()=>{const c=peer.connect('saydalnoor-'+code,{reliable:true});
+c.on('data',m=>{if(m.type=='welcome'){me=m.color;conns=[c];begin()}else if(m.type=='full')say('الغرفة ممتلئة');else handle(m)});
+c.on('close',()=>{$('info').textContent='انقطع الاتصال بصاحب الغرفة'})})};
+const cv=document.createElement('canvas');cv.width=cv.height=12;const k=cv.getContext('2d',{willReadFrequently:true});
+function target(){const v=$('v'),w=v.videoWidth,h=v.videoHeight;if(!w)return -1;const s=w/20;k.drawImage(v,w/2-s/2,h/2-s/2,s,s,0,0,12,12);
+const d=k.getImageData(0,0,12,12).data,n=[0,0,0,0];
+for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],M=Math.max(r,g,b),D=M-Math.min(r,g,b);if(M<70||D/M<.55)continue;
+let q=M==r?(g-b)/D:M==g?(b-r)/D+2:(r-g)/D+4;q=(q*60+360)%360;
+C.forEach((c,j)=>{const a=Math.abs(q-c[2]);if(Math.min(a,360-a)<22)n[j]++})}
+const j=n.indexOf(Math.max(...n));return n[j]>50&&j!=me?j:-1}
+$('fire').onclick=()=>{if(down||Date.now()<cool)return;cool=Date.now()+600;beep(500,.08);const t=target();
+if(t>=0){send({type:'hit',target:t,from:me});beep(1200,.1)}};
+setInterval(()=>{if(me<0)return;const t=target();$('aim').style.background=t>=0?'#ff4f7b88':'transparent';$('hud').style.background=''},200);
+</script></body></html>
